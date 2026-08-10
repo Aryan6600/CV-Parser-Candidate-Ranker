@@ -1,0 +1,1148 @@
+{
+  "name": "Score Candidates (Worker 1)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Score Candidates\n- Uses the parsed data to score and label the candidate"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1504,
+        -128
+      ],
+      "typeVersion": 1,
+      "id": "768d2f94-e547-4d1b-8159-6bc6ceb80bf1",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "jsCode": "for (const item of $input.all()) {\n  const data = item.json.json_data;\n  let score = data.quality_check.score; // Initial base score from parsing\n  let reasoning = [];\n\n  // --- CONFIGURATION CONSTANTS ---\n  const CONFIG = {\n    PENALTY: { LT_1_YEAR: 10, BETWEEN_1_2_YEARS: 5, COMPOUND_MULTIPLIER: 2 },\n    BONUS: { PROJECT: 5, CERTIFICATION: 3,PRIORITY_SKILL:20 },\n    PRIORITY_SKILLS: ['Python', 'n8n', 'DevOps'],\n    CAP_LIMIT:3,\n    POINTS:{EXPERIENCE:40,SKILL_GT_3:30,SKILL_GT_0:15,EDUCATION:15}\n  };\n  const MAX_SCORE = CONFIG.POINTS.EXPERIENCE + CONFIG.POINTS.SKILL_GT_3+CONFIG.POINTS.EDUCATION + CONFIG.BONUS.PRIORITY_SKILL * CONFIG.PRIORITY_SKILLS.length+(CONFIG.BONUS.PROJECT + CONFIG.BONUS.CERTIFICATION)*CONFIG.CAP_LIMIT+100\n  // --- 1. EXPERIENCE & TENURE PENALTY SCORING ---\n  const experience = (data.experience || []).slice(0,CONFIG.CAP_LIMIT);\n  const expCount = experience.length;\n  let tenureOffenses = 0;\n\n  if (expCount > 0) {\n    score += CONFIG.POINTS.EXPERIENCE;\n    reasoning.push(\"Strong background: Work experience detected (+40)\");\n\n    for (const job of experience) {\n      if (job.end_date && job.end_date !== \"Present\" && job.start_date) {\n        const start = new Date(job.start_date);\n        const end = new Date(job.end_date);\n        const durationInYears = (+end - +start) / (1000 * 60 * 60 * 24 * 365.25);\n        let basePenalty = 0;\n        if (durationInYears < 1.0) basePenalty = CONFIG.PENALTY.LT_1_YEAR;\n        else if (durationInYears >= 1.0 && durationInYears < 2.0) basePenalty = CONFIG.PENALTY.BETWEEN_1_2_YEARS;\n\n        if (basePenalty > 0) {\n          const actualPenalty = basePenalty * Math.pow(CONFIG.PENALTY.COMPOUND_MULTIPLIER, tenureOffenses);\n          score -= actualPenalty;\n          reasoning.push(`Penalty: Short tenure at ${job.company} (-${actualPenalty} points)`);\n          tenureOffenses++;\n        }\n      }\n    }\n  } else {\n    reasoning.push(\"No formal work experience listed (+0)\");\n  }\n\n  // --- 2. SKILL SCORING ---\n  const skills = (data.skills || []).slice(0,CONFIG.CAP_LIMIT);\n  const skillCount = skills.length;\n  \n  if (skillCount >= 3) {\n    score += CONFIG.POINTS.SKILL_GT_3;\n    reasoning.push(`High technical fit: ${skillCount}+ skills identified (+${CONFIG.POINTS.SKILL_GT_3})`);\n  } else if (skillCount > 0) {\n    score += CONFIG.POINTS.SKILL_GT_0;\n    reasoning.push(`Limited skills: Only ${skillCount} skills identified (+${CONFIG.POINTS.SKILL_GT_0})`);\n  } else {\n    reasoning.push(\"Missing: No skills listed (+0)\");\n  }\n\n  let bonusScore = 0;\n  skills.forEach(skill => {\n    if (CONFIG.PRIORITY_SKILLS.includes(skill)) bonusScore += CONFIG.BONUS.PRIORITY_SKILL;\n  });\n  score += bonusScore;\n  if (bonusScore > 0) reasoning.push(`Priority Skill Bonus: +${bonusScore} points.`);\n\n  // --- 3. EDUCATION SCORING ---\n  if (data.education && data.education.length > 0) {\n    score += CONFIG.POINTS.EDUCATION;\n    reasoning.push(`Education verified (+${CONFIG.POINTS.EDUCATION})`);\n  } else {\n    reasoning.push(\"Missing: Education details not found (+0)\");\n  }\n\n  // --- 4. COMPLETENESS SCORING (Parsed Metadata) ---\n  const qc = data.quality_check;\n  reasoning.push(`Completeness: ${qc.filled_fields}/${qc.total_fields} fields filled (+${qc.score} points base)`);\n\n  // --- 5. NEW DATA BONUSES ---\n  const projects = (data.projects || []).slice(0,CONFIG.CAP_LIMIT);\n  const certs = (data.certifications || []).slice(0,CONFIG.CAP_LIMIT);\n  \n  if (projects.length > 0) {\n    const pBonus = projects.length * CONFIG.BONUS.PROJECT;\n    score += pBonus;\n    reasoning.push(`Projects bonus: ${projects.length} project(s) found (+${pBonus})`);\n  }\n  \n  if (certs.length > 0) {\n    const cBonus = certs.length * CONFIG.BONUS.CERTIFICATION;\n    score += cBonus;\n    reasoning.push(`Certifications bonus: ${certs.length} cert(s) found (+${cBonus})`);\n  }\n\n  // --- TAGGING LOGIC ---\n  item.json.score = score;\n  let percentage = (score/MAX_SCORE)*1\n  item.json.percentage = percentage\n  item.json.max_score = MAX_SCORE\n  item.json.reasoning = reasoning.join(\"\\n\");\n  item.json.value_tag = percentage >= 0.8 ? \"High\" : (percentage >= 0.5 ? \"Medium\" : \"Low\");\n  item.json.skill_tag = skillCount >= 5 ? \"High\" : (skillCount >= 3 ? \"Medium\" : \"Low\");\n  item.json.exp_tag = expCount >= 3 ? \"High\" : (expCount >= 1 ? \"Medium\" : \"Entry Level\");\n}\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1632,
+        160
+      ],
+      "id": "af2569da-859b-45b3-b0ee-ed4ba052619e",
+      "name": "Scoring Logic"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7543246f-3a18-479c-b779-b4a785bf4244",
+              "name": "worker_id",
+              "value": "worker_1",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        32,
+        -400
+      ],
+      "id": "f4649c78-2ef7-42bb-8bd9-2b49df4ffc2b",
+      "name": "Worker Id",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "=https://wise-mink-137116.upstash.io/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=[\"LLEN\", \"scorer:{{$json.worker_id }}\"] ",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        256,
+        -400
+      ],
+      "id": "9b99712c-028a-4b53-9efb-6d5428df9ae0",
+      "name": "Get the Worker Queue Status",
+      "retryOnFail": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "USuVOOpmmTuqvHUl",
+          "name": "UpStash Redis"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1c70cbd0-5090-4825-8db9-e82f85f22709",
+              "leftValue": "={{ $json.result }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        480,
+        -400
+      ],
+      "id": "bf0c8b9c-60a0-4145-9a1a-3ff35fdf469e",
+      "name": "Check if Queue is empty",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "=https://wise-mink-137116.upstash.io/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=[\"RPOPLPUSH\", \"to_score\", \"scorer:{{ $('Worker Id').item.json.worker_id }}\"]",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        704,
+        -496
+      ],
+      "id": "c244c66c-22d7-40fe-a181-1604d2895b7c",
+      "name": "Claim a new work",
+      "retryOnFail": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "USuVOOpmmTuqvHUl",
+          "name": "UpStash Redis"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "=https://wise-mink-137116.upstash.io/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=[\"LINDEX\", \"scorer:{{ $('Worker Id').item.json.worker_id }}\",\"-1\"]",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        704,
+        -304
+      ],
+      "id": "e068b3df-46b1-4108-a0f5-f9b2d0f9c341",
+      "name": "Get work from the queue",
+      "retryOnFail": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "USuVOOpmmTuqvHUl",
+          "name": "UpStash Redis"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8df08dd8-5bf0-4e4d-85b4-435b4a5556f6",
+              "name": "result",
+              "value": "={{ $json.result}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        928,
+        -400
+      ],
+      "id": "ef4831ee-17f8-4554-b6ce-f4cdba50e970",
+      "name": "Get the work data",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6de8b180-cb4c-443f-8a3b-31693697d180",
+              "leftValue": "={{ $json.result }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1072,
+        -400
+      ],
+      "id": "b66586e3-d490-436d-aeca-39879a944ed8",
+      "name": "Is work data Null",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "51ea436b-ba70-4ce1-9f70-9ce228825f68",
+              "name": "submission_id",
+              "value": "={{ $json.result.parseJson().submission_id }}",
+              "type": "string"
+            },
+            {
+              "id": "6d0c8f39-107a-448d-a538-b11d61f46304",
+              "name": "record_id",
+              "value": "={{ $json.result.parseJson().record_id }}",
+              "type": "string"
+            },
+            {
+              "id": "2af9a228-2f20-48ab-866b-5b6cf2193e2a",
+              "name": "raw_json",
+              "value": "={{ $json.result }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1344,
+        -496
+      ],
+      "id": "de319e21-36de-472f-86cf-ec36d3032e98",
+      "name": "Setting the desired parameters",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT (SELECT parsed_json FROM resumes WHERE submission_id='{{ $json.submission_id }}') as json_data;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2032,
+        -368
+      ],
+      "id": "339d57f7-a95b-49d0-9193-7b43a8cc8bfa",
+      "name": "Get Json Data forom DB",
+      "retryOnFail": true,
+      "credentials": {
+        "postgres": {
+          "id": "ZLJECSCtjJPWBXwA",
+          "name": "Postgres account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appUYZWxlSdSjM7OM",
+          "mode": "list",
+          "cachedResultName": "Resume",
+          "cachedResultUrl": "https://airtable.com/appUYZWxlSdSjM7OM"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbluH4FADPuCxFw3R",
+          "mode": "list",
+          "cachedResultName": "Ranking",
+          "cachedResultUrl": "https://airtable.com/appUYZWxlSdSjM7OM/tbluH4FADPuCxFw3R"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Experience": "={{ $json.exp_tag }}",
+            "Score": "={{ $json.score }}",
+            "id": "={{ $('When Executed by Another Workflow').item.json.record_id }}",
+            "Score Reasoning": "={{ $json.reasoning }}",
+            "Value": "={{$json.value_tag}}",
+            "Skill": "={{ $json.skill_tag }}",
+            "Status": "Done",
+            "Score Percentage": "={{ $json.percentage }}",
+            "Max Possible Score": "={{ $json.max_score }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Value",
+              "displayName": "Value",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "High",
+                  "value": "High"
+                },
+                {
+                  "name": "Low",
+                  "value": "Low"
+                },
+                {
+                  "name": "Medium",
+                  "value": "Medium"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Experience",
+              "displayName": "Experience",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "High",
+                  "value": "High"
+                },
+                {
+                  "name": "Entry Level",
+                  "value": "Entry Level"
+                },
+                {
+                  "name": "Medium",
+                  "value": "Medium"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Skill",
+              "displayName": "Skill",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "High",
+                  "value": "High"
+                },
+                {
+                  "name": "Low",
+                  "value": "Low"
+                },
+                {
+                  "name": "Medium",
+                  "value": "Medium"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Resume Link",
+              "displayName": "Resume Link",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Score Reasoning",
+              "displayName": "Score Reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Skills",
+              "displayName": "Skills",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn",
+              "displayName": "LinkedIn",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "User Summary",
+              "displayName": "User Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Data Completion Score",
+              "displayName": "Data Completion Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Score Percentage",
+              "displayName": "Score Percentage",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Max Possible Score",
+              "displayName": "Max Possible Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Done",
+                  "value": "Done"
+                },
+                {
+                  "name": "Review",
+                  "value": "Review"
+                },
+                {
+                  "name": "Queued",
+                  "value": "Queued"
+                },
+                {
+                  "name": "Processing",
+                  "value": "Processing"
+                },
+                {
+                  "name": "Error",
+                  "value": "Error"
+                },
+                {
+                  "name": "Parsing",
+                  "value": "Parsing"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "submission_id",
+              "displayName": "submission_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Added On",
+              "displayName": "Added On",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        2096,
+        512
+      ],
+      "id": "aca3a4d6-bbe9-4e50-b144-6687ab4f46d0",
+      "name": "Update record In Airtable",
+      "retryOnFail": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "0M5L05X9Cpum05B6",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "=https://wise-mink-137116.upstash.io/",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=[\"HDEL\", \"active_batches\", \"{{$('When Executed by Another Workflow').item.json.log_id}}\"]",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2048,
+        160
+      ],
+      "id": "32a714e1-37ef-491d-9956-85590ab9a952",
+      "name": "Remove the work from Queue (Work Completed)",
+      "retryOnFail": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "USuVOOpmmTuqvHUl",
+          "name": "UpStash Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "19cbbe3e-9d24-4fba-b643-5c4489f51061",
+        "authentication": "basicAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -192,
+        -400
+      ],
+      "id": "4926a484-cb80-4b7a-bab7-c49750da8e7a",
+      "name": "When Scoring Event Triggered",
+      "webhookId": "19cbbe3e-9d24-4fba-b643-5c4489f51061",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "1LqR6F2BbUuqwbyx",
+          "name": "Webhook Event Creds"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "raw_json"
+            },
+            {
+              "name": "submission_id"
+            },
+            {
+              "name": "raw_text"
+            },
+            {
+              "name": "json_data",
+              "type": "object"
+            },
+            {
+              "name": "log_id"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        1408,
+        160
+      ],
+      "id": "c8f333ce-d5c0-4572-bf17-f300911cef90",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1aKhPA_AjgkrU9ax5hbE9NiyE4kfjdmB2b4djkaK95pg",
+          "mode": "list",
+          "cachedResultName": "Recruitment Applicants",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1aKhPA_AjgkrU9ax5hbE9NiyE4kfjdmB2b4djkaK95pg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1aKhPA_AjgkrU9ax5hbE9NiyE4kfjdmB2b4djkaK95pg/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Submission Id": "={{ $('When Executed by Another Workflow').item.json.submission_id }}",
+            "Value": "={{ $json.value_tag }}",
+            "Experience": "={{ $json.exp_tag }}",
+            "Skill": "={{ $json.skill_tag }}",
+            "Notes": "={{ $json.reasoning }}",
+            "Score": "={{ $json.score }}",
+            "Score Percentage": "={{ $json.percentage }}",
+            "Max Possible Score": "={{ $json.max_score }}",
+            "Status": "Done",
+            "Last Modified": "={{$now}}"
+          },
+          "matchingColumns": [
+            "Submission Id"
+          ],
+          "schema": [
+            {
+              "id": "Applicant Name",
+              "displayName": "Applicant Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Resume Link",
+              "displayName": "Resume Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "LinkedIn",
+              "displayName": "LinkedIn",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Value",
+              "displayName": "Value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Skill",
+              "displayName": "Skill",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Experience",
+              "displayName": "Experience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Max Possible Score",
+              "displayName": "Max Possible Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score Percentage",
+              "displayName": "Score Percentage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total Score",
+              "displayName": "Total Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Skills",
+              "displayName": "Skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Submission Id",
+              "displayName": "Submission Id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Added On",
+              "displayName": "Added On",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "User Summary",
+              "displayName": "User Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Data Completion",
+              "displayName": "Data Completion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Last Modified",
+              "displayName": "Last Modified",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1824,
+        160
+      ],
+      "id": "efdce26f-d3c9-475e-ae5a-1ab959f310f5",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6LIkBwNn9Dbvxdng",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Scoring Logic": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Worker Id": {
+      "main": [
+        [
+          {
+            "node": "Get the Worker Queue Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get the Worker Queue Status": {
+      "main": [
+        [
+          {
+            "node": "Check if Queue is empty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Queue is empty": {
+      "main": [
+        [
+          {
+            "node": "Claim a new work",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get work from the queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim a new work": {
+      "main": [
+        [
+          {
+            "node": "Get the work data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get work from the queue": {
+      "main": [
+        [
+          {
+            "node": "Get the work data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get the work data": {
+      "main": [
+        [
+          {
+            "node": "Is work data Null",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is work data Null": {
+      "main": [
+        [
+          {
+            "node": "Setting the desired parameters",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Setting the desired parameters": {
+      "main": [
+        []
+      ]
+    },
+    "Get Json Data forom DB": {
+      "main": [
+        []
+      ]
+    },
+    "Update record In Airtable": {
+      "main": [
+        []
+      ]
+    },
+    "When Scoring Event Triggered": {
+      "main": [
+        [
+          {
+            "node": "Worker Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Scoring Logic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Remove the work from Queue (Work Completed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "QAsyUhjefG6bGlc2",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "saveDataSuccessExecution": "none",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "0908b343-eb18-456b-80b7-1d2a4f9abdf6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "884e2d30db5fe6f0dd3d1f9034819b111489fceb6d14f97642389d6192c344d6"
+  },
+  "id": "oZtzvUIV19GBgwcv",
+  "tags": []
+}

@@ -1,0 +1,68 @@
+{
+  "name": "Global Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ff2452d6-bba8-4efe-adff-22c71ae7732b",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "6263849956",
+        "text": "=⚠️ Error\n\nWorkflow: {{$json.workflow.name}}\nLast Node Executed: {{ $json.execution.lastNodeExecuted }}\nError Message: {{ $json.execution.error.message }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "23e912cb-1ed4-4a00-9fa9-cb4436d78ce0",
+      "name": "Send a text message",
+      "webhookId": "cc703faf-409d-44ff-a79c-be46de87333b",
+      "credentials": {
+        "telegramApi": {
+          "id": "x1L2GorqjxEv3FvL",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Kolkata",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "7029d8c6-0c14-4f31-93d0-52417d7e52a0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "884e2d30db5fe6f0dd3d1f9034819b111489fceb6d14f97642389d6192c344d6"
+  },
+  "id": "QAsyUhjefG6bGlc2",
+  "tags": []
+}
