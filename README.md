@@ -1,35 +1,18 @@
 # Distributed CV Screening & Candidate Ranking Pipeline
 
-An automated, event-driven workflow pipeline built with **n8n**, designed to streamline high-volume talent acquisition. This system ingests incoming candidate resumes, queues and batches processing jobs, converts unstructured PDF data into structured JSON, and applies standardized scoring metrics before writing results to Google Sheets.
+An automated, event-driven workflow pipeline built with **n8n**, designed to streamline high-volume talent acquisition. This system ingests incoming candidate resumes, queues and batches processing jobs, converts unstructured PDF data into structured JSON, applies standardized scoring metrics, and persists results—all monitored by a real-time global error notification system.
 
 ---
 
-## 🏗️ Architecture & Workflow Overview
+## 🏗️ System Architecture
 
-The pipeline uses a modular, distributed architecture across four core service workflows to ensure high throughput, fault tolerance, and API rate-limit management:
+The pipeline uses a modular, distributed architecture across five core service workflows:
 
-[ Incoming Application ]
-│
-▼
-┌──────────────────────┐
-│ 1. Webhook Queue     │  <-- Ingests application payload & queues task
-└──────────┬───────────┘
-│
-▼
-┌──────────────────────┐
-│ 2. Raw Data Extractor│  <-- Polls queue, batches (50/run), extracts PDF text
-└──────────┬───────────┘
-│
-▼
-┌──────────────────────┐
-│ 3. Data Structuring  │  <-- Normalizes raw text to structured JSON schema
-└──────────┬───────────┘
-│
-▼
-┌──────────────────────┐
-│ 4. Candidate Scoring │  <-- Evaluates vs. criteria, computes score, updates Sheets
-└──────────────────────┘
-
+* **Ingestion Layer:** Webhook Queue captures incoming payload submissions asynchronously.
+* **Batch Processing Layer:** Raw Data Extractor polls the queue, fetches documents in batches of 50, and extracts raw text.
+* **Transformation Layer:** Data Structuring normalizes unstructured text into a validated JSON schema.
+* **Evaluation Layer:** Candidate Scoring compares structured profile data against hiring criteria and logs scores in Google Sheets.
+* **Observability Layer:** Global Error Handler intercepts execution failures across all workflows and issues immediate alerts via Telegram.
 
 ---
 
@@ -49,6 +32,10 @@ The pipeline uses a modular, distributed architecture across four core service w
 ### 4. Candidate Scoring & Persistence (Evaluation Layer)
 * **Function:** Benchmarks the structured JSON payload against defined hiring criteria and job requirements. Calculates a normalized suitability score and persists candidate records to a centralized Google Sheets dashboard in real time.
 
+### 5. Global Error Handler (Observability & Incident Management)
+* **Trigger:** Invoked automatically upon workflow error execution or unhandled exceptions across any connected module (`Global Error Handler.json`).
+* **Function:** Captures error metadata (workflow ID, failed node, execution timestamp, error message) and instantly dispatches structured incident alerts to system administrators via a custom Telegram Bot webhook.
+
 ---
 
 ## 🛠️ Prerequisites & Integrated Services
@@ -56,11 +43,13 @@ The pipeline uses a modular, distributed architecture across four core service w
 * **n8n** (Self-hosted or Cloud instance)
 * **Upstash** (Redis queue management for batching and rate-limiting)
 * **Google Workspace API** (Google Drive for document handling / Google Sheets for persistence)
+* **Telegram Bot API** (Real-time alerting & incident management)
 
 ---
 
 ## 🚀 Key Highlights & Engineering Impact
 
+* **Resilience & Zero Silent Failures:** Integrated global error reporting ensures immediate visibility into broken webhooks, API limits, or parsing errors before they impact data integrity.
 * **Rate-Limit & Spiking Defense:** Asynchronous queueing via Upstash prevents system failure during sudden hiring spikes.
 * **Modular Maintainability:** Each workflow operates as an independent node module, allowing individual components (such as the scoring logic or storage destination) to be swapped or updated without breaking the ingestion pipeline.
 * **Transferable Logic:** Demonstrates distributed automation patterns directly applicable to marketing operations, including multi-touch lead scoring, data enrichment, and cross-platform payload routing.
